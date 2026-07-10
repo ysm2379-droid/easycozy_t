@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>학생 문제행동 및 성찰카드 기록 시스템</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, 'Helvetica Neue', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; }
+        @keyframes fadein { from { bottom: 0; opacity: 0; } to { bottom: 30px; opacity: 1; } }
+        @keyframes fadeout { from { bottom: 30px; opacity: 1; } to { bottom: 0; opacity: 0; } }
+        #toast { visibility: hidden; min-width: 250px; background-color: #333; color: #fff; text-align: center; border-radius: 8px; padding: 16px; position: fixed; z-index: 50; left: 50%; transform: translateX(-50%); bottom: 30px; font-size: 15px; }
+        #toast.show { visibility: visible; animation: fadein 0.5s, fadeout 0.5s 2.5s; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-800">
+
+    <header class="bg-indigo-600 text-white shadow-md">
+        <div class="container mx-auto px-4 py-4 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <i data-lucide="clipboard-list" class="w-8 h-8"></i>
+                <h1 class="text-2xl font-bold">성찰카드 누적 기록 시스템</h1>
+            </div>
+            <!-- 상태 표시창 (로컬 저장 안내로 변경) -->
+            <div class="flex items-center gap-2 text-sm font-medium text-emerald-100 bg-emerald-700 px-3 py-1.5 rounded-full">
+                <i data-lucide="save" class="w-4 h-4"></i>
+                <span>내 PC에 자동 저장됨</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        <!-- 왼쪽: 성찰카드 입력 폼 -->
+        <section class="lg:col-span-1">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 sticky top-8">
+                <h2 class="text-lg font-bold mb-4 flex items-center gap-2 border-b pb-2">
+                    <i data-lucide="pen-line" class="w-5 h-5 text-indigo-500"></i> 새 성찰카드 발급
+                </h2>
+                
+                <form id="recordForm" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">발생 날짜</label>
+                        <input type="date" id="dateInput" required class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">학번</label>
+                            <input type="text" id="studentIdInput" placeholder="예: 10101" required class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">이름</label>
+                            <input type="text" id="studentNameInput" placeholder="예: 홍길동" required class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-1">* 학번을 분석하여 자동으로 반이 분류됩니다.</p>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">문제행동 상세 내용</label>
+                        <textarea id="behaviorInput" rows="3" placeholder="구체적인 문제행동을 기록해주세요." required class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"></textarea>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">기록 교사</label>
+                        <input type="text" id="teacherInput" placeholder="예: 김교사" required class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+
+                    <!-- submit 버튼의 disabled 속성 제거 -->
+                    <button type="submit" id="submitBtn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg transition-colors flex justify-center items-center gap-2 mt-4">
+                        <i data-lucide="plus-circle" class="w-5 h-5"></i> 등록하기
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <!-- 오른쪽: 대시보드 및 상세 기록 -->
+        <section class="lg:col-span-2 space-y-8">
+            
+            <!-- 학생별 누적 현황 요약 -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 border-b pb-2">
+                    <h2 class="text-lg font-bold flex items-center gap-2">
+                        <i data-lucide="bar-chart-2" class="w-5 h-5 text-indigo-500"></i> 학급별 누적 현황
+                    </h2>
+                    
+                    <!-- 반 필터 드롭다운 -->
+                    <div class="flex items-center gap-2">
+                        <label for="classFilter" class="text-sm font-medium text-slate-600">조회할 학급:</label>
+                        <select id="classFilter" class="px-3 py-1.5 bg-slate-50 border border-slate-300 text-sm rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="ALL">전체 보기</option>
+                            <!-- 동적 생성 -->
+                        </select>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-600 text-sm">
+                                <th class="py-3 px-4 font-semibold rounded-tl-lg">소속 (반)</th>
+                                <th class="py-3 px-4 font-semibold">학번</th>
+                                <th class="py-3 px-4 font-semibold">이름</th>
+                                <th class="py-3 px-4 font-semibold rounded-tr-lg">누적 횟수 (유효 카드)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dashboardTableBody" class="divide-y divide-slate-100">
+                            <!-- JS로 동적 렌더링 됨 -->
+                        </tbody>
+                    </table>
+                    <div id="emptyDashboardMsg" class="text-center py-6 text-slate-400 hidden">
+                        해당 조건에 기록된 데이터가 없습니다.
+                    </div>
+                </div>
+            </div>
+
+            <!-- 전체 기록 내역 -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                <h2 class="text-lg font-bold mb-4 flex items-center gap-2 border-b pb-2">
+                    <i data-lucide="history" class="w-5 h-5 text-indigo-500"></i> 전체 발급 내역
+                </h2>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse min-w-[700px]">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-600 text-sm">
+                                <th class="py-3 px-4 font-semibold rounded-tl-lg w-28">날짜</th>
+                                <th class="py-3 px-4 font-semibold w-24">대상 학생</th>
+                                <th class="py-3 px-4 font-semibold">문제행동</th>
+                                <th class="py-3 px-4 font-semibold w-24">기록 교사</th>
+                                <th class="py-3 px-4 font-semibold rounded-tr-lg w-28 text-center">상태/관리</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyTableBody" class="divide-y divide-slate-100">
+                            <!-- JS로 동적 렌더링 됨 -->
+                        </tbody>
+                    </table>
+                    <div id="emptyHistoryMsg" class="text-center py-8 text-slate-400 hidden">
+                        발급된 성찰카드가 없습니다.
+                    </div>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <div id="toast">메시지</div>
+
+    <!-- 로컬 스토리지 기반 애플리케이션 로직 -->
+    <script>
+        // 로컬 스토리지에서 데이터 불러오기 (없으면 빈 배열)
+        let records = JSON.parse(localStorage.getItem('reflectionRecords')) || [];
+
+        // UI 요소
+        const dashboardBody = document.getElementById('dashboardTableBody');
+        const historyBody = document.getElementById('historyTableBody');
+        const classFilter = document.getElementById('classFilter');
+
+        // 페이지 로드 시 초기화
+        window.onload = () => {
+            lucide.createIcons();
+            document.getElementById('dateInput').value = new Date().toISOString().split('T')[0];
+            updateClassFilterOptions();
+            renderUI();
+        };
+
+        // 데이터를 로컬 스토리지에 저장하는 함수
+        function saveData() {
+            localStorage.setItem('reflectionRecords', JSON.stringify(records));
+            updateClassFilterOptions();
+            renderUI();
+        }
+
+        // 학번 파싱 함수 (학년/반 추출)
+        function parseClassGroup(studentId) {
+            const id = studentId.toString().trim();
+            if (id.length === 5) {
+                return `${id.charAt(0)}학년 ${parseInt(id.substring(1, 3))}반`;
+            } else if (id.length === 4) {
+                return `${id.charAt(0)}학년 ${parseInt(id.substring(1, 2))}반`;
+            }
+            return "기타";
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById("toast");
+            toast.innerText = message;
+            toast.className = "show";
+            setTimeout(() => { toast.className = toast.className.replace("show", ""); }, 3000);
+        }
+
+        // 학급 필터 옵션 업데이트
+        function updateClassFilterOptions() {
+            const currentFilter = classFilter.value;
+            const classSet = new Set();
+            
+            records.forEach(r => {
+                if (r.isValid) classSet.add(parseClassGroup(r.studentId));
+            });
+
+            let html = `<option value="ALL">전체 보기</option>`;
+            const sortedClasses = Array.from(classSet).sort();
+            
+            sortedClasses.forEach(className => {
+                html += `<option value="${className}">${className}</option>`;
+            });
+
+            classFilter.innerHTML = html;
+            
+            if (sortedClasses.includes(currentFilter)) {
+                classFilter.value = currentFilter;
+            } else {
+                classFilter.value = "ALL";
+            }
+        }
+
+        // 필터 변경 이벤트
+        classFilter.addEventListener('change', () => {
+            renderDashboard();
+            lucide.createIcons();
+        });
+
+        // UI 렌더링 통합
+        function renderUI() {
+            renderDashboard();
+            renderHistory();
+            lucide.createIcons();
+        }
+
+        // 학급별 대시보드 렌더링
+        function renderDashboard() {
+            const emptyMsg = document.getElementById('emptyDashboardMsg');
+            dashboardBody.innerHTML = '';
+
+            const validRecords = records.filter(r => r.isValid);
+            const selectedClass = classFilter.value;
+
+            const filteredRecords = selectedClass === "ALL" 
+                ? validRecords 
+                : validRecords.filter(r => parseClassGroup(r.studentId) === selectedClass);
+
+            if (filteredRecords.length === 0) {
+                emptyMsg.classList.remove('hidden');
+                return;
+            } else {
+                emptyMsg.classList.add('hidden');
+            }
+
+            const studentTotals = {};
+            filteredRecords.forEach(r => {
+                const classGroup = parseClassGroup(r.studentId);
+                const key = `${r.studentId}-${r.studentName}`;
+                if (!studentTotals[key]) {
+                    studentTotals[key] = { classGroup, id: r.studentId, name: r.studentName, count: 0 };
+                }
+                studentTotals[key].count++;
+            });
+
+            Object.values(studentTotals)
+                .sort((a, b) => a.id.localeCompare(b.id))
+                .forEach(student => {
+                    const row = document.createElement('tr');
+                    row.className = 'hover:bg-slate-50 transition-colors';
+                    row.innerHTML = `
+                        <td class="py-3 px-4 font-medium text-slate-500">${student.classGroup}</td>
+                        <td class="py-3 px-4 font-medium">${student.id}</td>
+                        <td class="py-3 px-4">${student.name}</td>
+                        <td class="py-3 px-4">
+                            <span class="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full text-sm font-bold bg-red-100 text-red-700">
+                                ${student.count}회
+                            </span>
+                        </td>
+                    `;
+                    dashboardBody.appendChild(row);
+                });
+        }
+
+        // 전체 기록 내역 렌더링
+        function renderHistory() {
+            const emptyMsg = document.getElementById('emptyHistoryMsg');
+            historyBody.innerHTML = '';
+
+            if (records.length === 0) {
+                emptyMsg.classList.remove('hidden');
+                return;
+            } else {
+                emptyMsg.classList.add('hidden');
+            }
+
+            const sortedRecords = [...records].sort((a, b) => {
+                if(b.date !== a.date) return new Date(b.date) - new Date(a.date);
+                return (b.createdAt || 0) - (a.createdAt || 0);
+            });
+
+            sortedRecords.forEach(record => {
+                const row = document.createElement('tr');
+                row.className = `border-b border-slate-50 hover:bg-slate-50 transition-colors ${!record.isValid ? 'bg-slate-100 opacity-60' : ''}`;
+                
+                row.innerHTML = `
+                    <td class="py-3 px-4 text-sm ${!record.isValid ? 'line-through text-slate-500' : ''}">${record.date}</td>
+                    <td class="py-3 px-4 text-sm font-medium ${!record.isValid ? 'line-through text-slate-500' : ''}">
+                        ${record.studentId}<br><span class="text-slate-500 text-xs">${record.studentName}</span>
+                    </td>
+                    <td class="py-3 px-4 text-sm ${!record.isValid ? 'line-through text-slate-500' : ''}">${record.behavior}</td>
+                    <td class="py-3 px-4 text-sm ${!record.isValid ? 'line-through text-slate-500' : ''}">${record.teacher}</td>
+                    <td class="py-3 px-4 text-center">
+                        <button data-action="toggle" data-id="${record.id}" data-status="${record.isValid}" class="inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-medium transition-colors ${record.isValid ? 'bg-rose-50 text-rose-600 hover:bg-rose-100' : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'}">
+                            ${record.isValid ? '<i data-lucide="x-circle" class="w-3.5 h-3.5"></i> 취소하기' : '<i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> 복구하기'}
+                        </button>
+                    </td>
+                `;
+                historyBody.appendChild(row);
+            });
+        }
+
+        // 새로운 기록 로컬 스토리지로 등록
+        document.getElementById('recordForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            const newRecord = {
+                id: Date.now().toString(), // 고유 ID 생성
+                date: document.getElementById('dateInput').value,
+                studentId: document.getElementById('studentIdInput').value.trim(),
+                studentName: document.getElementById('studentNameInput').value.trim(),
+                behavior: document.getElementById('behaviorInput').value.trim(),
+                teacher: document.getElementById('teacherInput').value.trim(),
+                isValid: true,
+                createdAt: Date.now()
+            };
+
+            // 배열에 추가하고 저장
+            records.push(newRecord);
+            saveData();
+            
+            // 폼 입력란 비우기 (날짜, 교사명은 유지)
+            document.getElementById('studentIdInput').value = '';
+            document.getElementById('studentNameInput').value = '';
+            document.getElementById('behaviorInput').value = '';
+            document.getElementById('studentIdInput').focus();
+
+            showToast("기록이 성공적으로 저장되었습니다.");
+        });
+
+        // 취소/복구 버튼 클릭 이벤트 (이벤트 위임)
+        historyBody.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-action="toggle"]');
+            if (btn) {
+                const id = btn.dataset.id;
+                // 해당 기록 찾아서 상태 반전
+                const recordIndex = records.findIndex(r => r.id === id);
+                
+                if (recordIndex !== -1) {
+                    records[recordIndex].isValid = !records[recordIndex].isValid;
+                    saveData();
+                    showToast(records[recordIndex].isValid ? "성찰카드가 복구되었습니다." : "성찰카드가 취소되었습니다.");
+                }
+            }
+        });
+    </script>
+</body>
+</html>
